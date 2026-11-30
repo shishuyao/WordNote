@@ -13,6 +13,7 @@ import json
 import os
 import re
 import subprocess
+import shutil
 import sys
 import tempfile
 import time
@@ -57,7 +58,30 @@ def clean_text(text: str) -> str:
     return text[:400]
 
 
-FFMPEG = os.environ.get("WORDNOTE_FFMPEG", "ffmpeg")
+def _resolve_ffmpeg() -> str:
+    """ffmpeg 可执行文件：环境变量 > PATH > 常见安装位置。
+
+    SYSTEM 身份运行的服务（如计划任务）PATH 里通常没有 C:\ffmpeg\bin，
+    只写裸名 "ffmpeg" 会 FileNotFoundError，导致变速失败、整个发音 500。
+    """
+    explicit = os.environ.get("WORDNOTE_FFMPEG", "").strip()
+    if explicit and (os.path.sep in explicit or Path(explicit).exists()):
+        return explicit
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    for cand in (
+        r"C:\ffmpeg\bin\ffmpeg.exe",
+        r"C:\ffmpeg\ffmpeg.exe",
+        "/usr/bin/ffmpeg",
+        "/usr/local/bin/ffmpeg",
+    ):
+        if os.path.exists(cand):
+            return cand
+    return ""
+
+
+FFMPEG = _resolve_ffmpeg()
 SPEED_MIN, SPEED_MAX = 0.5, 1.5
 
 
@@ -89,26 +113,31 @@ def cache_path(text: str, voice: str, speed: float = 1.0) -> Path:
 
 async def _atempo(data: bytes, speed: float) -> bytes:
     """用 ffmpeg atempo 变速（保持音高）。"""
+    if not FFMPEG:
+        raise TTSError("未找到 ffmpeg，无法变速")
     with tempfile.TemporaryDirectory(prefix="wn-tts-") as tmp:
         src = Path(tmp) / "in.wav"
         dst = Path(tmp) / "out.wav"
         src.write_bytes(data)
-        proc = await asyncio.create_subprocess_exec(
-            FFMPEG,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-y",
-            "-i",
-            str(src),
-            "-filter:a",
-            f"atempo={speed:.2f}",
-            "-ar",
-            "44100",
-            str(dst),
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                FFMPEG,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(src),
+                "-filter:a",
+                f"atempo={speed:.2f}",
+                "-ar",
+                "44100",
+                str(dst),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except (FileNotFoundError, OSError) as exc:
+            raise TTSError(f"ffmpeg 无法启动：{exc}") from exc
         _, stderr = await proc.communicate()
         if proc.returncode != 0 or not dst.exists():
             raise TTSError(f"变速失败：{(stderr or b'').decode('utf-8', 'ignore')[-160:]}")
@@ -288,28 +317,40 @@ async def ensure_server(grace: float = 6.0) -> bool:
     return False
 
 
+SERVER_WAIT_S = float(os.environ.get("WORDNOTE_TTS_WAIT_S", "20"))
+
+
+async def _synth_server_wait(cleaned: str, voice: str) -> bytes:
+    """服务崩溃/重启的窗口期内等它恢复，而不是立刻失败。
+
+    audiocpp 会不定期崩（ggml 分配断言），watchdog 约 10–15s 拉回来。
+    用户的发音请求落在这个窗口里时，等待比报错有用。
+    """
+    deadline = time.time() + SERVER_WAIT_S
+    last: Exception | None = None
+    while True:
+        try:
+            if await ensure_server(grace=2.0):
+                return await _synth_server(cleaned, voice)
+        except (TTSError, httpx.HTTPError) as exc:
+            last = exc
+        if time.time() >= deadline:
+            raise TTSError(f"Supertonic 未就绪（等了 {SERVER_WAIT_S:.0f}s）：{last}")
+        await asyncio.sleep(1.5)
+
+
 async def _synth_raw(cleaned: str, voice: str) -> tuple[bytes, str]:
-    """原始语速合成（服务优先，崩溃重启重试，最后回退 CLI）。"""
+    """原始语速合成（服务优先；崩溃窗口内等待恢复；最后回退 CLI）。"""
     async with _sem:
         engine = "server"
-        data: bytes | None = None
         try:
-            if not await ensure_server():
-                raise TTSError("audiocpp 服务未运行且自动拉起失败")
-            data = await _synth_server(cleaned, voice)
+            data = await _synth_server_wait(cleaned, voice)
         except (TTSError, httpx.HTTPError) as exc:
-            if await ensure_server():
-                try:
-                    data = await _synth_server(cleaned, voice)
-                except (TTSError, httpx.HTTPError):
-                    data = None
-            if data is None:
-                engine = "cli"
-                try:
-                    data = await _synth_cli(cleaned, voice)
-                except TTSError:
-                    raise TTSError(f"Supertonic 不可用：{exc}") from exc
-        assert data is not None
+            engine = "cli"
+            try:
+                data = await _synth_cli(cleaned, voice)
+            except TTSError:
+                raise TTSError(f"Supertonic 不可用：{exc}") from exc
         return data, engine
 
 
