@@ -16,7 +16,7 @@ from typing import Any, Iterable
 
 from .config import DB_PATH, ensure_dirs
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -106,6 +106,33 @@ CREATE TABLE IF NOT EXISTS translate_cache (
     provider TEXT NOT NULL,
     fetched_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS roots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  root TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL DEFAULT 'root',
+  gloss TEXT NOT NULL DEFAULT '',
+  explain TEXT NOT NULL DEFAULT '',
+  word_count INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'public',
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS root_words (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+  word TEXT NOT NULL,
+  meaning_zh TEXT NOT NULL DEFAULT '',
+  decomposition TEXT NOT NULL DEFAULT '',
+  components TEXT NOT NULL DEFAULT '[]',
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(root_id, word)
+);
+
+CREATE INDEX IF NOT EXISTS idx_roots_letter ON roots(root);
+CREATE INDEX IF NOT EXISTS idx_root_words_root ON root_words(root_id);
 
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,

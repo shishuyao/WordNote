@@ -2,6 +2,7 @@ import type {
   Dict,
   OfflineStatus,
   ReviewItem,
+  RootItem,
   Sentence,
   Stats,
   TtsStatus,
@@ -176,6 +177,24 @@ export const api = {
     prewarm: () =>
       request<{ scheduled: number; candidates: number; voice: string }>("/offline/prewarm", { method: "POST" }),
     bundleUrl: () => `${BASE}/export/bundle`,
+  },
+
+  roots: {
+    list: (params?: { q?: string; letter?: string; kind?: string }) =>
+      request<{ items: RootItem[]; letters: Record<string, number> }>(`/roots${qs(params ?? {})}`),
+    get: (id: number) => request<{ item: RootItem }>(`/roots/${id}`),
+    create: (payload: { root: string; kind?: string; gloss?: string; explain?: string; note?: string }) =>
+      request<{ item: RootItem }>("/roots", { method: "POST", body: JSON.stringify(payload) }),
+    patch: (id: number, payload: { kind?: string; gloss?: string; explain?: string; note?: string }) =>
+      request<{ item: RootItem }>(`/roots/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+    remove: (id: number) => request<{ ok: boolean }>(`/roots/${id}`, { method: "DELETE" }),
+    addWord: (id: number, payload: { word: string; meaning_zh?: string; decomposition?: string; note?: string }) =>
+      request<{ item: { id: number } }>(`/roots/${id}/words`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    removeWord: (rid: number, wid: number) =>
+      request<{ ok: boolean }>(`/roots/${rid}/words/${wid}`, { method: "DELETE" }),
   },
 
   exportJsonUrl: () => `${BASE}/export/json`,

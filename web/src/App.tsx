@@ -9,6 +9,8 @@ import Dashboard from "./pages/Dashboard";
 import SentenceDetail from "./pages/SentenceDetail";
 import Compose from "./pages/Compose";
 import Wordbook from "./pages/Wordbook";
+import Roots from "./pages/Roots";
+import RootDetail from "./pages/RootDetail";
 import WordDetail from "./pages/WordDetail";
 import Review from "./pages/Review";
 import SettingsPage from "./pages/Settings";
@@ -50,6 +52,8 @@ export default function App() {
               <Route path="/sentences/:id" element={<SentenceDetail />} />
               <Route path="/words" element={<Wordbook />} />
               <Route path="/words/:id" element={<WordDetail />} />
+              <Route path="/roots" element={<Roots />} />
+              <Route path="/roots/:id" element={<RootDetail />} />
               <Route path="/review" element={<Review />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>

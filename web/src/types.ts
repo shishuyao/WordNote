@@ -128,3 +128,28 @@ export type OfflineStatus = {
   pending_list: { id: number; headword: string; source: string }[];
   counts: { words: number; sentences: number; annotations: number; examples: number };
 };
+
+export type RootWord = {
+  id: number;
+  word: string;
+  meaning_zh: string;
+  decomposition: string;
+  components: { morpheme: string; hint: string }[];
+  note: string;
+  phonetic?: string;
+  pos?: string;
+  dict_meaning?: string;
+};
+
+export type RootItem = {
+  id: number;
+  root: string;
+  kind: "root" | "prefix" | "suffix";
+  gloss: string;
+  explain: string;
+  word_count: number;
+  note: string;
+  source?: string;
+  letter?: string;
+  words?: RootWord[];
+};

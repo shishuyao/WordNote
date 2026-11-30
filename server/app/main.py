@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import DEFAULT_VOICE, LOOKUP_RETRY_INTERVAL, OFFLINE, VERSION, WEB_DIST, ensure_dirs
 from .db import init_db
-from .routers import admin, auth, media, offline, review, sentences, words as words_router
+from .routers import admin, auth, media, offline, review, roots, sentences, words as words_router
 
 
 
@@ -79,7 +79,7 @@ async def guard_and_headers(request: Request, call_next):
     return response
 
 
-for router in (auth.router, sentences.router, words_router.router, review.router, media.router, offline.router, admin.router):
+for router in (auth.router, sentences.router, words_router.router, review.router, media.router, offline.router, admin.router, roots.router):
     app.include_router(router)
 
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { BookOpen, Feather, Layers, LogOut, Moon, Settings, Sparkles, Sun } from "lucide-react";
+import { BookOpen, Feather, Layers, LogOut, Moon, Settings, Sparkles, Sprout, Sun } from "lucide-react";
 import { useAuth } from "../auth";
 import { THEME_LABELS, useTheme } from "../theme";
 import { api } from "../api";
@@ -10,6 +10,7 @@ import { DueBadge } from "./ui";
 const NAV = [
   { to: "/", label: "摘抄", icon: Feather, end: true },
   { to: "/words", label: "单词本", icon: BookOpen, end: false },
+  { to: "/roots", label: "词根", icon: Sprout, end: false },
   { to: "/review", label: "复习", icon: Layers, end: false },
   { to: "/settings", label: "设置", icon: Settings, end: false },
 ];
