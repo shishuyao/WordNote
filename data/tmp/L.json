@@ -1,0 +1,1 @@
+{"model":"supertonic","input":"This is a deliberately long sentence used to check whether a larger audio buffer triggers the ggml allocation failure that we saw earlier today.","voice":"F5","language":"en","response_format":"wav"}

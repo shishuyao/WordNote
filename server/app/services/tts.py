@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from .tts_chunk import SEG_MAX_CHARS, join_wavs, split_text
 from ..config import (
     AUDIOCPP_CLI,
     AUDIOCPP_EXE,
@@ -197,7 +198,11 @@ async def _synth_cli(text: str, voice: str) -> bytes:
         *cmd, env=_env_no_proxy(),
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
     )
-    _, stderr = await proc.communicate()
+    try:
+        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=25)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise TTSError("CLI 合成超时（>25s），已放弃本次兜底") from None
     try:
         if out.exists() and out.stat().st_size > 200:
             return out.read_bytes()
@@ -308,6 +313,33 @@ async def _synth_raw(cleaned: str, voice: str) -> tuple[bytes, str]:
         return data, engine
 
 
+async def _synth_segments(cleaned: str, voice: str) -> tuple[bytes, str]:
+    """长文本切段合成再拼回一条 WAV（audiocpp 对长文本会 ggml 崩溃）。"""
+    segs = split_text(cleaned)
+    if len(segs) <= 1:
+        return await _synth_raw(cleaned, voice)
+
+    parts: list[bytes] = []
+    engines: set[str] = set()
+    for seg in segs:
+        seg_path = cache_path(seg, voice, 1.0)
+        if seg_path.exists() and seg_path.stat().st_size > 200:
+            parts.append(seg_path.read_bytes())
+            engines.add("cache")
+            continue
+        data, eng = await _synth_raw(seg, voice)
+        seg_path.write_bytes(data)
+        parts.append(data)
+        engines.add(eng)
+
+    try:
+        joined = join_wavs(parts)
+    except ValueError:
+        # 拼接失败（参数不一致）：退回整段合成
+        return await _synth_raw(cleaned, voice)
+    return joined, f"segments({len(segs)})"
+
+
 async def synthesize(text: str, voice: str = "F5", speed: float | None = None) -> dict:
     """返回 {path, seconds, engine, cached, speed}。
 
@@ -329,7 +361,7 @@ async def synthesize(text: str, voice: str = "F5", speed: float | None = None) -
     if base_path.exists() and base_path.stat().st_size > 200:
         base, engine = base_path.read_bytes(), "cache"
     else:
-        base, engine = await _synth_raw(cleaned, voice)
+        base, engine = await _synth_segments(cleaned, voice)
         base_path.write_bytes(base)
 
     if abs(speed - 1.0) < 0.005:

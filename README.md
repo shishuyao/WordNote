@@ -358,6 +358,9 @@ python scripts/dev_drop_user.py __dev__              # 用完删掉
 1. **单账号、无多租户**：设计目标是私人笔记本。
 2. **仅适合内网**：HTTP 明文 + 单账号，没有 TLS；要公网请自建 HTTPS 反代。
 3. **Supertonic 3 需要单独部署**：本项目只负责调用（HTTP）。CPU 后端并发不安全，已串行化；仍可能偶发崩溃，故障时自动重启并回退 CLI。
+   - 长文本会触发同一断言，所以后端把待合成文本按标点切成 **≤60 字符/段**，逐段合成、裁掉段尾静音、
+     按 120ms 间隔拼回一条 WAV（`services/tts_chunk.py`，可用 `WORDNOTE_TTS_SEG_CHARS` 调整）。
+     代价是**首次**合成一条长句要多花几秒；合成结果按整句缓存，之后秒开。
 4. **Supertonic/audiocpp 对本机 TEMP 与线程数敏感**（2026-11-30 实测）：
    - 它启动时要在 `%TEMP%` 下建 `audiocpp-ui-*` 目录；本机 C 盘 Temp 一旦不可写，`--ui` 模式会直接
      `create_directories: Access is denied` 退出，自愈链路随之失效。故启动脚本把 `TEMP/TMP` 统一指向
