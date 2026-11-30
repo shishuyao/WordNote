@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from ..db import execute, query, query_one
 from ..security import current_user
-from ..services.dictlookup import lookup_word
+from ..services.dictlookup import normalize_headword, lookup_word
 from ..services.tts import schedule_prewarm
 from ..services.words import touch_review, upsert_word, word_dict, word_summary
 
@@ -23,6 +23,7 @@ class WordIn(BaseModel):
 
 
 class WordPatch(BaseModel):
+    headword: str | None = Field(default=None, min_length=1, max_length=80)
     meaning_zh: str | None = None
     note: str | None = None
     phonetic_uk: str | None = None
@@ -108,8 +109,26 @@ def get_word(wid: int, user: dict = Depends(current_user)) -> dict:
 
 @router.patch("/{wid}")
 def patch_word(wid: int, payload: WordPatch, user: dict = Depends(current_user)) -> dict:
-    if not query_one("SELECT id FROM words WHERE id=?", (wid,)):
+    row = query_one("SELECT id, headword FROM words WHERE id=?", (wid,))
+    if not row:
         raise HTTPException(status_code=404, detail="单词不存在")
+
+    # 改拼写：重名词条直接拒绝，避免静默覆盖别人；原形字段跟着改
+    if payload.headword is not None:
+        new_head = normalize_headword(payload.headword)
+        if not new_head:
+            raise HTTPException(status_code=400, detail="单词不能为空")
+        if new_head != row["headword"]:
+            dup = query_one("SELECT id FROM words WHERE headword=?", (new_head,))
+            if dup and dup["id"] != wid:
+                raise HTTPException(status_code=409, detail="已经存在同名词条，先删除或合并")
+            execute(
+                "UPDATE words SET headword=?, "
+                "base_form=CASE WHEN base_form=? OR base_form='' THEN ? ELSE base_form END, "
+                "updated_at=? WHERE id=?",
+                (new_head, row["headword"], new_head, int(time.time()), wid),
+            )
+
     fields, params = [], []
     for name in ("meaning_zh", "note", "phonetic_uk", "phonetic_us"):
         value = getattr(payload, name)

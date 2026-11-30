@@ -121,7 +121,7 @@ export const api = {
     get: (id: number) => request<{ item: Word }>(`/words/${id}`),
     create: (headword: string, note?: string) =>
       request<{ item: Word }>("/words", { method: "POST", body: JSON.stringify({ headword, note }) }),
-    patch: (id: number, payload: { meaning_zh?: string; note?: string }) =>
+    patch: (id: number, payload: { headword?: string; meaning_zh?: string; note?: string }) =>
       request<{ item: Word }>(`/words/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
     remove: (id: number) => request<{ ok: boolean }>(`/words/${id}`, { method: "DELETE" }),
     refresh: (id: number) => request<{ item: Word }>(`/words/${id}/refresh`, { method: "POST" }),

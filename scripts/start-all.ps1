@@ -75,6 +75,8 @@ if (Test-Listening $ttsPort) {
   Write-Log "启动 audiocpp: $audiocppExe"
   Start-Process -FilePath $audiocppExe -WindowStyle Hidden `
     -WorkingDirectory (Split-Path -Parent $audiocppExe) `
+    -RedirectStandardOutput (Join-Path $logDir "audiocpp.out.log") `
+    -RedirectStandardError (Join-Path $logDir "audiocpp.err.log") `
     -ArgumentList @("--ui", "--backend", "cpu", "--host", "127.0.0.1", "--port", "$ttsPort", "--threads", "4", "--ui-management")
   for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 500
@@ -111,7 +113,10 @@ if ($watchdogRunning) {
   Write-Log "Supertonic watchdog 已在运行（PID $($watchdogRunning[0].ProcessId)）"
 } elseif ($watchdogScript -and $watchdogPython -and (Test-Path $watchdogScript) -and (Test-Path $watchdogPython)) {
   Write-Log "启动 Supertonic watchdog: $watchdogScript"
-  Start-Process -FilePath $watchdogPython -WindowStyle Hidden -ArgumentList @($watchdogScript)
+  Start-Process -FilePath $watchdogPython -WindowStyle Hidden `
+    -RedirectStandardOutput (Join-Path $logDir "watchdog.out.log") `
+    -RedirectStandardError (Join-Path $logDir "watchdog.err.log") `
+    -ArgumentList @($watchdogScript)
 } else {
   Write-Log "未配置 watchdog（可忽略）"
 }

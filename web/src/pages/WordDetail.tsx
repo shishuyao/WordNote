@@ -37,6 +37,8 @@ export default function WordDetail() {
   const [editingNote, setEditingNote] = useState(false);
   const [note, setNote] = useState("");
   const [editingMeaning, setEditingMeaning] = useState(false);
+  const [editingHead, setEditingHead] = useState(false);
+  const [headDraft, setHeadDraft] = useState("");
   const [meaning, setMeaning] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
   const [showAi, setShowAi] = useState(false);
@@ -55,6 +57,36 @@ export default function WordDetail() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const saveHead = async () => {
+    if (!word) return;
+    const next = headDraft.trim();
+    if (!next || next === word.headword) {
+      setEditingHead(false);
+      return;
+    }
+    setBusy(true);
+    const hadMeaning = Boolean((word.meaning_zh || "").trim());
+    try {
+      await api.words.patch(wid, { headword: next });
+      push("拼写已更正", "ok");
+      setEditingHead(false);
+      setHeadDraft("");
+      if (!hadMeaning) {
+        try {
+          await api.words.refresh(wid);
+          push("已按新词重新查了一次释义", "info");
+        } catch {
+          /* 查词失败不影响改名 */
+        }
+      }
+      await load();
+    } catch (e) {
+      push(e instanceof Error ? e.message : "改名失败", "err");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const refresh = async () => {
     setBusy(true);
@@ -148,7 +180,40 @@ export default function WordDetail() {
       {/* 词头 */}
       <div className="panel mb-5 px-6 py-6 sm:px-8">
         <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
-          <h1 className="serif text-[38px] leading-none tracking-tight text-paper-50 sm:text-[46px]">{word.headword}</h1>
+          {editingHead ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="input serif text-[24px] sm:text-[30px]"
+                value={headDraft}
+                autoFocus
+                onChange={(e) => setHeadDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void saveHead();
+                  if (e.key === "Escape") setEditingHead(false);
+                }}
+              />
+              <button className="btn btn-primary py-1.5 text-[12px]" onClick={() => void saveHead()} disabled={busy}>
+                保存
+              </button>
+              <button className="btn py-1.5 text-[12px]" onClick={() => setEditingHead(false)}>
+                取消
+              </button>
+            </div>
+          ) : (
+            <h1 className="serif text-[38px] leading-none tracking-tight text-paper-50 sm:text-[46px]">
+              {word.headword}
+              <button
+                className="ml-2 align-middle text-paper-600 transition hover:text-amber-glow"
+                title="更正拼写 / 词形"
+                onClick={() => {
+                  setHeadDraft(word.headword);
+                  setEditingHead(true);
+                }}
+              >
+                <Pencil size={16} />
+              </button>
+            </h1>
+          )}
           <div className="flex items-center gap-2 pb-1">
             <PlayButton text={word.headword} voice={voice} size="lg" />
             {phonetic && (
