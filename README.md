@@ -358,6 +358,12 @@ python scripts/dev_drop_user.py __dev__              # 用完删掉
 1. **单账号、无多租户**：设计目标是私人笔记本。
 2. **仅适合内网**：HTTP 明文 + 单账号，没有 TLS；要公网请自建 HTTPS 反代。
 3. **Supertonic 3 需要单独部署**：本项目只负责调用（HTTP）。CPU 后端并发不安全，已串行化；仍可能偶发崩溃，故障时自动重启并回退 CLI。
+4. **Supertonic/audiocpp 对本机 TEMP 与线程数敏感**（2026-11-30 实测）：
+   - 它启动时要在 `%TEMP%` 下建 `audiocpp-ui-*` 目录；本机 C 盘 Temp 一旦不可写，`--ui` 模式会直接
+     `create_directories: Access is denied` 退出，自愈链路随之失效。故启动脚本把 `TEMP/TMP` 统一指向
+     `data/tmp`，`tts.py` 拉起子进程时也显式传入。
+   - `--threads 8` 在本机合成时会触发 `GGML_ASSERT(ctx->mem_buffer != NULL)`（内存分配失败）而崩溃；
+     降到 **4** 后连续合成稳定（~1.0s/句）。`data/local.json` 的 `threads` 与两处启动脚本都按 4 配置。
 4. **有道 jsonapi 非官方接口**：无需注册但可能改版/限流，已做容错与快照；失效时降级到 ECDICT / dictionaryapi.dev。
 5. **MyMemory 有配额**：匿名约 5k 字符/天；超额会失败，需手填或配 `MYMEMORY_EMAIL`。
 6. **ECDICT 音标是通用音标**（非英美双标），且没有例句。

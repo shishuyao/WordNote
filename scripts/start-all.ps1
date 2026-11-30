@@ -17,6 +17,13 @@ $serverDir = Join-Path $root "server"
 $logDir = Join-Path $root "data\logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
+# audiocpp 启动时要在 TEMP 下建 audiocpp-ui-* 目录；本机 C 盘 Temp 已不可写，
+# 统一挪到 data\tmp（watchdog 及其拉起的 audiocpp 都会继承这个环境变量）。
+$appTmp = Join-Path $root "data\tmp"
+New-Item -ItemType Directory -Force -Path $appTmp | Out-Null
+$env:TEMP = $appTmp
+$env:TMP  = $appTmp
+
 $webPort = if ($env:WORDNOTE_PORT) { [int]$env:WORDNOTE_PORT } else { 8100 }
 $ttsPort = 8090
 
@@ -68,7 +75,7 @@ if (Test-Listening $ttsPort) {
   Write-Log "启动 audiocpp: $audiocppExe"
   Start-Process -FilePath $audiocppExe -WindowStyle Hidden `
     -WorkingDirectory (Split-Path -Parent $audiocppExe) `
-    -ArgumentList @("--ui", "--backend", "cpu", "--host", "127.0.0.1", "--port", "$ttsPort", "--threads", "8", "--ui-management")
+    -ArgumentList @("--ui", "--backend", "cpu", "--host", "127.0.0.1", "--port", "$ttsPort", "--threads", "4", "--ui-management")
   for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 500
     if (Test-Listening $ttsPort) { break }

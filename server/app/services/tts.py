@@ -226,6 +226,11 @@ def _spawn_server() -> bool:
         return False
     log_path = DATA_DIR / "logs" / "audiocpp.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_dir = DATA_DIR / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    env = _env_no_proxy()
+    env["TEMP"] = str(tmp_dir)
+    env["TMP"] = str(tmp_dir)
     port = urlparse(TTS_URL).port or 8090
     flags = 0
     if IS_WIN:
@@ -237,6 +242,7 @@ def _spawn_server() -> bool:
                 "--port", str(port), "--threads", str(TTS_THREADS), "--ui-management",
             ],
             cwd=str(exe.parent),
+            env=env,
             stdout=log,
             stderr=log,
             creationflags=flags,
